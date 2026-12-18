@@ -305,6 +305,10 @@
             font-size: 0.75rem;
         }
 
+        #tabelaOperacoesPeca { font-size: 0.72rem; }
+        #tabelaOperacoesPeca th, #tabelaOperacoesPeca td { padding: 4px 3px; }
+        #tabelaOperacoesPeca .btn-del { padding: 2px 4px; }
+
         .output-container {
             display: flex;
             flex-direction: column;
@@ -1960,7 +1964,14 @@
                 <div class="row-inputs">
                     <div class="form-group"><label for="p_zFinal">Profundidade total (mm):</label><input type="number"
                             id="p_zFinal" value="10" step="0.1"></div>
+                    <div class="form-group"><label for="p_sobremetal">Sobremetal nas paredes (mm):</label><input
+                            type="number" id="p_sobremetal" value="0" step="0.05" min="0"
+                            oninput="desenharPeca()"></div>
                 </div>
+                <div class="status-box warning">Sobremetal deixa essa espessura de material a mais nas paredes
+                    pra acabamento depois: contorno externo sai maior e cavidade sai menor, cada um pelo valor
+                    digitado. 0 = medida final, igual antes. Vale por operação (cada linha da tabela guarda o
+                    seu) e não se aplica aos furos G83, que saem no diâmetro da broca.</div>
                 <button class="btn-secondary" id="btnAdicionarOperacaoPeca"
                     onclick="adicionarOperacaoPeca()">+ Adicionar Operação</button>
                 <div style="font-size:.85rem;color:#b9c8d6;margin:6px 0;">Monte as formas (ou importe o DXF), ajuste
@@ -1969,7 +1980,7 @@
                     operação única, igual antes.</div>
 
                 <h2>Operações da Peça Cadastradas</h2>
-                <table class="table-furos">
+                <table class="table-furos" id="tabelaOperacoesPeca">
                     <thead>
                         <tr>
                             <th>#</th>
@@ -1977,6 +1988,7 @@
                             <th>Fresa</th>
                             <th>Broca</th>
                             <th>Profundidade</th>
+                            <th>Sobremetal</th>
                             <th>Ação</th>
                         </tr>
                     </thead>
@@ -2380,7 +2392,7 @@
 &lt;head&gt;
 &lt;meta charset=&quot;UTF-8&quot;&gt;
 &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no&quot;&gt;
-&lt;title&gt;Simulador CNC 3D v2.20 — Denis_Zero&lt;/title&gt;
+&lt;title&gt;Simulador CNC 3D v2.21 — Denis_Zero&lt;/title&gt;
 &lt;style&gt;
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{height:100%;overflow:hidden;background:#0b0e12;color:#e8edf2;
@@ -8822,7 +8834,8 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
                 Tfuro: numOr('p_Tfuro', 5), rpmFuro: numOr('p_rpmFuro', 1800),
                 avFuro: numOr('p_avFuro', 220), qFuro: numOr('p_qFuro', 3),
                 zA: numOr('p_zAprox', 5), zP: Math.abs(numOr('p_zPasse', 2)),
-                zF: Math.abs(numOr('p_zFinal', 10))
+                zF: Math.abs(numOr('p_zFinal', 10)),
+                sob: Math.abs(numOr('p_sobremetal', 0))
             };
         }
         function pecaAplicarParametros(p) {
@@ -8831,6 +8844,7 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
             set('p_recX', p.recX); set('p_recY', p.recY);
             set('p_Tfuro', p.Tfuro); set('p_rpmFuro', p.rpmFuro); set('p_avFuro', p.avFuro); set('p_qFuro', p.qFuro);
             set('p_zAprox', p.zA); set('p_zPasse', p.zP); set('p_zFinal', p.zF);
+            set('p_sobremetal', p.sob || 0);
         }
         function pecaResumoFormas(formas) {
             const nomes = {EXT: 'externo', CAV: 'cavidade', FURO: 'furo'};
@@ -8845,7 +8859,7 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
             if (btn) btn.textContent = editandoOperacaoPeca >= 0
                 ? 'Salvar operação ' + (editandoOperacaoPeca + 1) + ' editada' : '+ Adicionar Operação';
             tb.innerHTML = listaOperacoesPeca.length ? '' :
-                '<tr><td colspan="6" style="color:#888;">Nenhuma operação cadastrada. Monte as formas e clique em + Adicionar Operação.</td></tr>';
+                '<tr><td colspan="7" style="color:#888;">Nenhuma operação cadastrada. Monte as formas e clique em + Adicionar Operação.</td></tr>';
             listaOperacoesPeca.forEach((op, i) => {
                 const p = op.params || {};
                 const temFuro = (op.formas || []).some(f => f.func === 'FURO');
@@ -8854,6 +8868,7 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
                 tr.innerHTML = `<td>${i + 1}</td><td>${pecaResumoFormas(op.formas)}</td>` +
                     `<td>T${p.T} (Ø${p.D})</td><td>${temFuro ? 'T' + p.Tfuro : '—'}</td>` +
                     `<td>-${Number(p.zF).toFixed(1)} (passe ${Number(p.zP).toFixed(1)})</td>` +
+                    `<td>${p.sob ? Number(p.sob).toFixed(2) + ' mm' : '—'}</td>` +
                     `<td style="white-space:nowrap;">` +
                     `<button class="btn-del" title="Subir" onclick="moverOperacaoPeca(${i},-1)">↑</button> ` +
                     `<button class="btn-del" title="Descer" onclick="moverOperacaoPeca(${i},1)">↓</button> ` +
@@ -9067,10 +9082,14 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
         }
 
         // devolve { P: laço deslocado, L: laço de passagem (já iniciado no ponto escolhido), E: ponto de entrada, bolso }
-        function pecaTraj(f, r, recGX, recGY) {
-            const P0 = pecaPoli(f), d = pecaDesl(f, r);
+        function pecaTraj(f, r, recGX, recGY, sob) {
+            /* v2.21 sobremetal: deixa material nas paredes — contorno externo
+               afasta o caminho pra fora (+sob), cavidade aproxima pra dentro
+               (-sob), sempre pra longe do material que fica pra acabamento. */
+            const s = Math.abs(sob || 0);
+            const P0 = pecaPoli(f), d = pecaDesl(f, r) + (f.func === 'EXT' ? s : -s);
             const P = d === 0 ? P0.slice() : pecaOff(P0, d);
-            if (d < 0 && !pecaValida(P0, P)) return {erro: `a fresa Ø${(2 * r).toFixed(1)} mm é grande demais para passar por dentro desta linha.`};
+            if (d < 0 && !pecaValida(P0, P)) return {erro: `a fresa Ø${(2 * r).toFixed(1)} mm${s ? ' com sobremetal de ' + s.toFixed(2) + ' mm' : ''} é grande demais para passar por dentro desta linha.`};
             const bolso = f.func === 'CAV' && d < 0;      // cavidade com a fresa por dentro: desbaste + acabamento
             let L = bolso ? P.slice().reverse() : P;
             if (f.iniX != null && f.iniY != null) L = pecaIniciar(L, f.iniX, f.iniY);
@@ -9094,6 +9113,7 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
             if (!(D > 0) || !validarZAproximacao(zA, 0, "PEÇA") || !validarPassesZ(zP, zF, "PEÇA")) return null;
 
             let g = rotulo ? `(OPERACAO-PECA-${rotulo})\n` : `(INICIO-DA-TAREFA-PECA)\n`;
+            if (p.sob) g += `(SOBREMETAL ${Number(p.sob).toFixed(2)} NAS PAREDES)\n`;
             const furos = formas.filter(f => f.func === 'FURO' && f.usar !== false);
             if (furos.length) {
                 const Tf = p.Tfuro, rf = p.rpmFuro, af = p.avFuro, qf = p.qFuro;
@@ -9108,7 +9128,7 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
             if (fresar.length) {
                 g += `(FRESAMENTO-DA-PECA)\nT${T}M6\n${useM01 ? 'M01\n' : ''}G43H${T}G0Z150\nS${rpm}M3\n${oleo}\n`;
                 for (const f of fresar) {
-                    const tr = pecaTraj(f, r, gx, gy);
+                    const tr = pecaTraj(f, r, gx, gy, p.sob);
                     if (tr.erro) {alert(`ERRO na forma #${formas.indexOf(f) + 1}${rotulo ? ' da operação ' + rotulo : ''}: ${tr.erro}`); return null;}
                     const {P, L, E, bolso} = tr;
                     const mover = Math.hypot(E.x - L[0].x, E.y - L[0].y) > 1e-6;
@@ -9378,7 +9398,8 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
             const c = cv.getContext('2d'), W = cv.width, H = cv.height;
             c.clearRect(0, 0, W, H);
             const r = numOr('p_diam', 10) / 2, gx = numOr('p_recX', 0), gy = numOr('p_recY', 0);
-            const trs = listaPeca.map(f => f.func === 'FURO' ? null : pecaTraj(f, r, gx, gy));
+            const sob = Math.abs(numOr('p_sobremetal', 0));
+            const trs = listaPeca.map(f => f.func === 'FURO' ? null : pecaTraj(f, r, gx, gy, sob));
             const pts = [];
             listaPeca.forEach((f, i) => {
                 if (f.func === 'FURO') pts.push({x: f.cx - f.d / 2, y: f.cy - f.d / 2}, {x: f.cx + f.d / 2, y: f.cy + f.d / 2});
@@ -10999,7 +11020,7 @@ ${blocos}
             } catch (e) { /* simulador ainda carregando: projeto vai sem ele */ }
             return {
                 formato: FORMATO, versao: VERSAO,
-                app: 'Suíte CNC integrada v2.20',
+                app: 'Suíte CNC integrada v2.21',
                 nome: nome || 'Projeto CNC',
                 salvoEm: new Date().toISOString(),
                 campos: campos, listas: listas, sim: sim
