@@ -1961,6 +1961,29 @@
                     <div class="form-group"><label for="p_zFinal">Profundidade total (mm):</label><input type="number"
                             id="p_zFinal" value="10" step="0.1"></div>
                 </div>
+                <button class="btn-secondary" id="btnAdicionarOperacaoPeca"
+                    onclick="adicionarOperacaoPeca()">+ Adicionar Operação</button>
+                <div style="font-size:.85rem;color:#b9c8d6;margin:6px 0;">Monte as formas (ou importe o DXF), ajuste
+                    fresa, broca e profundidade e clique em <b>+ Adicionar Operação</b>: ela entra na tabela abaixo
+                    com os parâmetros dela. Depois monte a próxima. Sem adicionar, gerar usa as formas da tela como
+                    operação única, igual antes.</div>
+
+                <h2>Operações da Peça Cadastradas</h2>
+                <table class="table-furos">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Formas</th>
+                            <th>Fresa</th>
+                            <th>Broca</th>
+                            <th>Profundidade</th>
+                            <th>Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody id="corpoTabelaOperacoesPeca"></tbody>
+                </table>
+                <button class="btn-secondary" style="background-color: var(--danger); margin-top: 6px;"
+                    onclick="limparOperacoesPeca()">Limpar Operações da Peça</button>
                 <button class="btn-generate" onclick="definirApenasUmaTarefa('peca')">Gerar Usinagem da Peça</button>
             </div>
 
@@ -2357,7 +2380,7 @@
 &lt;head&gt;
 &lt;meta charset=&quot;UTF-8&quot;&gt;
 &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no&quot;&gt;
-&lt;title&gt;Simulador CNC 3D v2.18 — Denis_Zero&lt;/title&gt;
+&lt;title&gt;Simulador CNC 3D v2.20 — Denis_Zero&lt;/title&gt;
 &lt;style&gt;
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{height:100%;overflow:hidden;background:#0b0e12;color:#e8edf2;
@@ -6001,6 +6024,9 @@ async function gerarFichaSim(){
   var builder = new Function(extras.fichaBuilderSrc +
     &quot;\nreturn {montar: fichaMontarHtml, fixacoes: FICHA_FIXACOES};&quot;)();
   fichaHtmlAtual = builder.montar(v, passos, capturas, {
+    bruto: (extras.ficha &amp;&amp; extras.ficha.bruto) ||
+           (extras.carga &amp;&amp; extras.carga.bruto) ||
+           (window.__cncState ? window.__cncState().bruto : null),
     imgGeral: imgGeral,
     legendaImgGeral: ultima ? &quot;Imagem do Simulador CNC 3D — fresadora no fim da última etapa capturada.&quot;
                             : &quot;Imagem do Simulador CNC 3D — fresadora.&quot;,
@@ -6343,6 +6369,12 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
                 reg(12, campo('m_diam')); reg(16, campo('c_diamAcab')); reg(18, campo('c_diamDesb'));
                 listaFaceamentos.forEach(f => reg(f.numT, f.diam));
                 listaLinearCirc.forEach(op => reg(op.numT, op.diam));
+                if (typeof listaOperacoesPeca !== 'undefined') listaOperacoesPeca.forEach(op => {
+                    reg(op.params.T, op.params.D);
+                    const furo = (op.formas || []).find(f => f.func === 'FURO');
+                    if (furo) reg(op.params.Tfuro, furo.d);
+                });
+                reg(campo('p_T'), campo('p_diam'));
                 listaCavidadesCadastradas.forEach(cav => { reg(cav.fresaT, cav.fresaDiam); reg(cav.acabT, cav.acabDiam); });
                 listaBrocasAlivio.forEach(b => reg(b.t, b.diam));
                 listaFurosCustom.forEach(f => reg(f.t, f.diam));
@@ -6360,6 +6392,8 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
             try {
                 reg(5, 'broca');                                   // furação padrão
                 reg(campo('p_Tfuro'), 'broca');
+                if (typeof listaOperacoesPeca !== 'undefined')
+                    listaOperacoesPeca.forEach(op => reg(op.params.Tfuro, 'broca'));
                 listaFurosCustom.forEach(f => reg(f.t, 'broca'));
                 listaBrocasAlivio.forEach(b => reg(b.t, 'broca'));
                 reg(campo('s_aT'), 'esferica'); reg(campo('cl_aT'), 'esferica');
@@ -6903,6 +6937,11 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
             const lerCampo = id => {const el = document.getElementById(id); return el ? el.value : NaN;};
             listaFaceamentos.forEach(f => regDiam(f.numT, f.diam));
             listaLinearCirc.forEach(op => regDiam(op.numT, op.diam));
+            if (typeof listaOperacoesPeca !== 'undefined') listaOperacoesPeca.forEach(op => {
+                regDiam(op.params.T, op.params.D);
+                const furo = (op.formas || []).find(f => f.func === 'FURO');
+                if (furo) regDiam(op.params.Tfuro, furo.d);
+            });
             listaCavidadesCadastradas.forEach(cav => {regDiam(cav.fresaT, cav.fresaDiam); regDiam(cav.acabT, cav.acabDiam);});
             listaBrocasAlivio.forEach(b => regDiam(b.t, b.diam));
             listaFurosCustom.forEach(f => regDiam(f.t, f.diam));
@@ -8770,6 +8809,125 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
 
         // --- ABA 7: PEÇA (formas, DXF e usinagem) ---
         let listaPeca = [];
+        /* v2.20: várias operações na aba 7, igual à tarefa 6. Cada operação
+           guarda as formas dela + fresa/broca/profundidade dela. */
+        let listaOperacoesPeca = [];
+        let editandoOperacaoPeca = -1;
+        const pecaClone = v => JSON.parse(JSON.stringify(v));
+
+        function pecaParametrosAtuais() {
+            return {
+                T: numOr('p_T', 7), D: numOr('p_diam', 10), rpm: numOr('p_rpm', 2500),
+                av: numOr('p_avanco', 800), recX: numOr('p_recX', 0), recY: numOr('p_recY', 0),
+                Tfuro: numOr('p_Tfuro', 5), rpmFuro: numOr('p_rpmFuro', 1800),
+                avFuro: numOr('p_avFuro', 220), qFuro: numOr('p_qFuro', 3),
+                zA: numOr('p_zAprox', 5), zP: Math.abs(numOr('p_zPasse', 2)),
+                zF: Math.abs(numOr('p_zFinal', 10))
+            };
+        }
+        function pecaAplicarParametros(p) {
+            const set = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = v; };
+            set('p_T', p.T); set('p_diam', p.D); set('p_rpm', p.rpm); set('p_avanco', p.av);
+            set('p_recX', p.recX); set('p_recY', p.recY);
+            set('p_Tfuro', p.Tfuro); set('p_rpmFuro', p.rpmFuro); set('p_avFuro', p.avFuro); set('p_qFuro', p.qFuro);
+            set('p_zAprox', p.zA); set('p_zPasse', p.zP); set('p_zFinal', p.zF);
+        }
+        function pecaResumoFormas(formas) {
+            const nomes = {EXT: 'externo', CAV: 'cavidade', FURO: 'furo'};
+            const cont = {};
+            (formas || []).forEach(f => { const k = nomes[f.func] || f.func; cont[k] = (cont[k] || 0) + 1; });
+            return Object.keys(cont).map(k => cont[k] + ' ' + k).join(', ') || '—';
+        }
+        function renderizarTabelaOperacoesPeca() {
+            const tb = document.getElementById('corpoTabelaOperacoesPeca');
+            if (!tb) return;
+            const btn = document.getElementById('btnAdicionarOperacaoPeca');
+            if (btn) btn.textContent = editandoOperacaoPeca >= 0
+                ? 'Salvar operação ' + (editandoOperacaoPeca + 1) + ' editada' : '+ Adicionar Operação';
+            tb.innerHTML = listaOperacoesPeca.length ? '' :
+                '<tr><td colspan="6" style="color:#888;">Nenhuma operação cadastrada. Monte as formas e clique em + Adicionar Operação.</td></tr>';
+            listaOperacoesPeca.forEach((op, i) => {
+                const p = op.params || {};
+                const temFuro = (op.formas || []).some(f => f.func === 'FURO');
+                const tr = document.createElement('tr');
+                if (i === editandoOperacaoPeca) tr.style.background = 'rgba(137,180,250,.18)';
+                tr.innerHTML = `<td>${i + 1}</td><td>${pecaResumoFormas(op.formas)}</td>` +
+                    `<td>T${p.T} (Ø${p.D})</td><td>${temFuro ? 'T' + p.Tfuro : '—'}</td>` +
+                    `<td>-${Number(p.zF).toFixed(1)} (passe ${Number(p.zP).toFixed(1)})</td>` +
+                    `<td style="white-space:nowrap;">` +
+                    `<button class="btn-del" title="Subir" onclick="moverOperacaoPeca(${i},-1)">↑</button> ` +
+                    `<button class="btn-del" title="Descer" onclick="moverOperacaoPeca(${i},1)">↓</button> ` +
+                    `<button class="btn-del" title="Editar" onclick="editarOperacaoPeca(${i})">✎</button> ` +
+                    `<button class="btn-del" title="Duplicar" onclick="duplicarOperacaoPeca(${i})">⧉</button> ` +
+                    `<button class="btn-del" title="Remover" onclick="removerOperacaoPeca(${i})">X</button></td>`;
+                tb.appendChild(tr);
+            });
+        }
+        function adicionarOperacaoPeca() {
+            if (!listaPeca.length) {
+                alert('Monte pelo menos uma forma (ou importe um DXF) antes de adicionar a operação.');
+                return;
+            }
+            const op = {formas: pecaClone(listaPeca), params: pecaParametrosAtuais()};
+            if (editandoOperacaoPeca >= 0 && editandoOperacaoPeca < listaOperacoesPeca.length)
+                listaOperacoesPeca[editandoOperacaoPeca] = op;
+            else listaOperacoesPeca.push(op);
+            editandoOperacaoPeca = -1;
+            listaPeca = [];
+            renderizarPeca();
+            renderizarTabelaOperacoesPeca();
+            atualizarSimulador();
+        }
+        function editarOperacaoPeca(i) {
+            if (listaPeca.length && editandoOperacaoPeca !== i &&
+                !confirm('Carregar a operação ' + (i + 1) + ' pra editar? As formas que estão na tela agora serão substituídas.'))
+                return;
+            const op = listaOperacoesPeca[i];
+            if (!op) return;
+            listaPeca = pecaClone(op.formas || []);
+            pecaAplicarParametros(op.params || {});
+            editandoOperacaoPeca = i;
+            renderizarPeca();
+            renderizarTabelaOperacoesPeca();
+        }
+        function duplicarOperacaoPeca(i) {
+            if (!listaOperacoesPeca[i]) return;
+            listaOperacoesPeca.splice(i + 1, 0, pecaClone(listaOperacoesPeca[i]));
+            renderizarTabelaOperacoesPeca();
+            atualizarSimulador();
+        }
+        function removerOperacaoPeca(i) {
+            listaOperacoesPeca.splice(i, 1);
+            if (editandoOperacaoPeca === i) editandoOperacaoPeca = -1;
+            else if (editandoOperacaoPeca > i) editandoOperacaoPeca--;
+            renderizarTabelaOperacoesPeca();
+            atualizarSimulador();
+        }
+        function moverOperacaoPeca(i, dir) {
+            const j = i + dir;
+            if (j < 0 || j >= listaOperacoesPeca.length) return;
+            const tmp = listaOperacoesPeca[i];
+            listaOperacoesPeca[i] = listaOperacoesPeca[j];
+            listaOperacoesPeca[j] = tmp;
+            if (editandoOperacaoPeca === i) editandoOperacaoPeca = j;
+            else if (editandoOperacaoPeca === j) editandoOperacaoPeca = i;
+            renderizarTabelaOperacoesPeca();
+            atualizarSimulador();
+        }
+        function limparOperacoesPeca() {
+            listaOperacoesPeca = [];
+            editandoOperacaoPeca = -1;
+            renderizarTabelaOperacoesPeca();
+            atualizarSimulador();
+        }
+        /* projeto antigo (sem a tabela): a operação única vira 1 linha */
+        function migrarPecaAntigaParaOperacoes() {
+            if (listaOperacoesPeca.length || !listaPeca.length) return false;
+            listaOperacoesPeca = [{formas: pecaClone(listaPeca), params: pecaParametrosAtuais()}];
+            listaPeca = [];
+            editandoOperacaoPeca = -1;
+            return true;
+        }
         const f2 = v => v.toFixed(3);
 
         function pecaCampos() {
@@ -8928,17 +9086,17 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
             return {P, L, E, bolso, d};
         }
 
-        function obterBlocoPeca(oleo, useM01) {
-            if (listaPeca.length === 0) {alert("A peça está vazia! Adicione ou importe formas na Aba 7."); return null;}
-            const T = numOr('p_T', 7), D = numOr('p_diam', 10), rpm = numOr('p_rpm', 2500), av = numOr('p_avanco', 800);
-            const zA = numOr('p_zAprox', 5), zP = Math.abs(numOr('p_zPasse', 2)), zF = Math.abs(numOr('p_zFinal', 10)), r = D / 2;
-            const gx = numOr('p_recX', 0), gy = numOr('p_recY', 0);
+        function obterBlocoUmaOperacaoPeca(op, oleo, useM01, rotulo) {
+            const formas = op.formas || [], p = op.params || {};
+            const T = p.T, D = p.D, rpm = p.rpm, av = p.av;
+            const zA = p.zA, zP = Math.abs(p.zP), zF = Math.abs(p.zF), r = D / 2;
+            const gx = p.recX || 0, gy = p.recY || 0;
             if (!(D > 0) || !validarZAproximacao(zA, 0, "PEÇA") || !validarPassesZ(zP, zF, "PEÇA")) return null;
 
-            let g = `(INICIO-DA-TAREFA-PECA)\n`;
-            const furos = listaPeca.filter(f => f.func === 'FURO' && f.usar !== false);
+            let g = rotulo ? `(OPERACAO-PECA-${rotulo})\n` : `(INICIO-DA-TAREFA-PECA)\n`;
+            const furos = formas.filter(f => f.func === 'FURO' && f.usar !== false);
             if (furos.length) {
-                const Tf = numOr('p_Tfuro', 5), rf = numOr('p_rpmFuro', 1800), af = numOr('p_avFuro', 220), qf = numOr('p_qFuro', 3);
+                const Tf = p.Tfuro, rf = p.rpmFuro, af = p.avFuro, qf = p.qFuro;
                 g += `(FUROS-DA-PECA)\nT${Tf}M6\n${useM01 ? 'M01\n' : ''}G43H${Tf}G0Z150\nS${rf}M3\n${oleo}\n`;
                 furos.forEach(f => {
                     g += `G0X${f2(f.cx)}Y${f2(f.cy)}\nG0Z${zA.toFixed(1)}\nG83Z-${zF.toFixed(2)}R${zA.toFixed(1)}Q${qf.toFixed(2)}F${af}\n`;
@@ -8946,12 +9104,12 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
                 g += `G80\nG0Z150\nM05M9\n\n`;
             }
 
-            const fresar = listaPeca.filter(f => f.func !== 'FURO' && f.usar !== false).sort((a, b) => (a.func === 'EXT') - (b.func === 'EXT'));
+            const fresar = formas.filter(f => f.func !== 'FURO' && f.usar !== false).sort((a, b) => (a.func === 'EXT') - (b.func === 'EXT'));
             if (fresar.length) {
                 g += `(FRESAMENTO-DA-PECA)\nT${T}M6\n${useM01 ? 'M01\n' : ''}G43H${T}G0Z150\nS${rpm}M3\n${oleo}\n`;
                 for (const f of fresar) {
                     const tr = pecaTraj(f, r, gx, gy);
-                    if (tr.erro) {alert(`ERRO na forma #${listaPeca.indexOf(f) + 1}: ${tr.erro}`); return null;}
+                    if (tr.erro) {alert(`ERRO na forma #${formas.indexOf(f) + 1}${rotulo ? ' da operação ' + rotulo : ''}: ${tr.erro}`); return null;}
                     const {P, L, E, bolso} = tr;
                     const mover = Math.hypot(E.x - L[0].x, E.y - L[0].y) > 1e-6;
                     const ir = mover ? `G1X${f2(L[0].x)}Y${f2(L[0].y)}\n` : '';
@@ -8978,6 +9136,26 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
                     }
                 }
                 g += `G0Z150\nM05M9\n\n`;
+            }
+            return g;
+        }
+
+        function obterBlocoPeca(oleo, useM01) {
+            const ops = listaOperacoesPeca.slice();
+            /* formas ainda na tela (não adicionadas) entram como última operação */
+            if (listaPeca.length && editandoOperacaoPeca < 0)
+                ops.push({formas: pecaClone(listaPeca), params: pecaParametrosAtuais()});
+            if (!ops.length) {
+                alert("A peça está vazia! Adicione formas/operações ou importe um DXF na Aba 7.");
+                return null;
+            }
+            if (ops.length === 1 && !listaOperacoesPeca.length)
+                return obterBlocoUmaOperacaoPeca(ops[0], oleo, useM01, null);
+            let g = `(INICIO-DA-TAREFA-PECA)\n`;
+            for (let i = 0; i < ops.length; i++) {
+                const bloco = obterBlocoUmaOperacaoPeca(ops[i], oleo, useM01, i + 1);
+                if (bloco === null) return null;
+                g += bloco;
             }
             return g;
         }
@@ -9863,6 +10041,7 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
         window.onload = function () {
             pecaCampos();
             renderizarPeca();
+            renderizarTabelaOperacoesPeca();
             superficieAlternarMedida();
             superficieRenderizarTabela();
             superficieDesenharPerfil();
@@ -10218,6 +10397,19 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
         const dataTxt = dd(agora.getDate()) + '/' + dd(agora.getMonth() + 1) + '/' + agora.getFullYear();
         const horaTxt = dd(agora.getHours()) + ':' + dd(agora.getMinutes()) + ':' + dd(agora.getSeconds());
         const azul = 'font-weight:bold; color:#0056b3;';
+        /* v2.19: tamanho do bruto no cabeçalho (pedido de Denis) */
+        const fmtBrutoMm = n => {
+            const v = parseFloat(n);
+            if (!isFinite(v) || v <= 0) return null;
+            return String(Math.round(v * 100) / 100).replace('.', ',');
+        };
+        const brutoOpt = opts.bruto || {};
+        const brutoXYZ = Array.isArray(brutoOpt)
+            ? [brutoOpt[0], brutoOpt[1], brutoOpt[2]]
+            : [brutoOpt.x, brutoOpt.y, brutoOpt.z];
+        const brutoPartes = brutoXYZ.map(fmtBrutoMm);
+        const brutoTxt = brutoPartes.every(Boolean)
+            ? brutoPartes.join(' × ') + ' mm' : 'N/A';
 
         let blocos = '';
         passos.forEach((p, i) => {
@@ -10278,11 +10470,12 @@ p {max-width:100%;}
 </tr></table>
 
 <table width="1000" border="1" style="margin:-1px auto 5px auto; font-size:13px; background-color:#f4f6f8;">
-<tr><td width="250" style="padding:5px;"><b>FIXAÇÃO:</b> <span style="${azul}">${FICHA_FIXACOES[opts.fixacao]}</span></td>
-<td width="250" style="padding:5px;"><b>PREACTOR:</b> <span style="${azul}">${na(v.preactor)}</span></td>
-<td width="170" style="padding:5px;"><b>O.S:</b> <span style="${azul}">${na(v.os)}</span></td>
-<td width="190" style="padding:5px;"><b>TIPO:</b> <span style="${azul}">${na(v.tipo)}</span></td>
-<td width="120" style="padding:5px;"><b>QTD:</b> <span style="${azul}">${na(v.qtd)}</span></td></tr></table>
+<tr><td width="300" style="padding:7px; background-color:#fff3b0; font-size:15px;"><b>BRUTO:</b> <span style="${azul} font-size:17px;">${brutoTxt}</span><br><span style="font-size:11px; color:#555;">comprimento × largura × espessura</span></td>
+<td width="200" style="padding:5px;"><b>FIXAÇÃO:</b> <span style="${azul}">${FICHA_FIXACOES[opts.fixacao]}</span></td>
+<td width="170" style="padding:5px;"><b>PREACTOR:</b> <span style="${azul}">${na(v.preactor)}</span></td>
+<td width="110" style="padding:5px;"><b>O.S:</b> <span style="${azul}">${na(v.os)}</span></td>
+<td width="130" style="padding:5px;"><b>TIPO:</b> <span style="${azul}">${na(v.tipo)}</span></td>
+<td width="70" style="padding:5px;"><b>QTD:</b> <span style="${azul}">${na(v.qtd)}</span></td></tr></table>
 
 <table width="1000" border="1" style="margin:5px auto;"><tr><td style="text-align:center;"><img width="900" src="${imgGeral}"><div style="font-size:12px;color:#444;padding:6px;">${legendaImgGeral}</div></td></tr></table>
 ${blocos}
@@ -10331,6 +10524,11 @@ ${blocos}
                     : 'Imagem do Simulador CNC 3D — fresadora.');
             const html = fichaMontarHtml(v, passos, capturasEtapas, {
                 imgGeral: imgGeral, legendaImgGeral: legendaImgGeral,
+                bruto: {
+                    x: parseFloat(document.getElementById('multi_brutoX').value) || 0,
+                    y: parseFloat(document.getElementById('multi_brutoY').value) || 0,
+                    z: parseFloat(document.getElementById('multi_brutoZ').value) || 0
+                },
                 fixacao: fichaFixacaoEscolhida(), logo: fichaLogoData,
                 posRotulo: (typeof posRotulo === 'function') ? posRotulo() : 'Feeler (Fanuc)',
                 rapido: rapido, trocaSeg: trocaSeg
@@ -10372,6 +10570,7 @@ ${blocos}
                 carga: carga,
                 ficha: {
                     campos: campos,
+                    bruto: cargaBase.bruto || null,
                     fixacao: cargaBase.fixture || 'grampos',
                     logo: fichaLogoData || (function(){ try { return localStorage.getItem('fichaCNCLogo') || ''; } catch (e) { return ''; } })(),
                     passos: passos
@@ -10762,7 +10961,7 @@ ${blocos}
         var CHAVE_AUTO = 'suite-cnc-projeto-auto';
         var LISTAS = ['ordemTarefas', 'listaFaceamentos', 'listaFurosCustom',
             'listaBrocasAlivio', 'listaCavidadesCadastradas', 'listaLinearCirc',
-            'listaPeca', 'listaSuperficies', 'listaCilindricas'];
+            'listaPeca', 'listaOperacoesPeca', 'listaSuperficies', 'listaCilindricas'];
         var IGNORAR_CAMPOS = { codigoGcode: 1, gcodeAmpliado: 1, projetoArquivo: 1 };
 
         function status(msg, erro) {
@@ -10800,7 +10999,7 @@ ${blocos}
             } catch (e) { /* simulador ainda carregando: projeto vai sem ele */ }
             return {
                 formato: FORMATO, versao: VERSAO,
-                app: 'Suíte CNC integrada v2.10',
+                app: 'Suíte CNC integrada v2.20',
                 nome: nome || 'Projeto CNC',
                 salvoEm: new Date().toISOString(),
                 campos: campos, listas: listas, sim: sim
@@ -10836,11 +11035,19 @@ ${blocos}
             });
             var nomeEl = document.getElementById('projetoNome');
             if (nomeEl && p.nome) nomeEl.value = p.nome;
+            /* projeto antigo sem a tabela de operações da peça: migra pra 1 linha */
+            if (!Array.isArray(p.listas.listaOperacoesPeca)) {
+                try { listaOperacoesPeca = []; editandoOperacaoPeca = -1; } catch (e) {}
+            }
+            if (!Array.isArray(p.listas.listaOperacoesPeca) &&
+                typeof migrarPecaAntigaParaOperacoes === 'function') {
+                try { migrarPecaAntigaParaOperacoes(); } catch (e) {}
+            }
             /* redesenha tudo que depende das listas/campos */
             ['renderizarListaOrdemTarefas', 'renderizarTabelaFaceamentos',
              'renderizarTabelaCavidades', 'renderizarTabelaLinearCirc',
              'renderizarTabelaFuros', 'renderizarTabelaBrocasAlivio',
-             'renderizarPeca', 'superficieRenderizarTabela', 'cilRenderizarTabela',
+             'renderizarPeca', 'renderizarTabelaOperacoesPeca', 'superficieRenderizarTabela', 'cilRenderizarTabela',
              'alternarFormatoCavidade', 'alternarAcabamentoMatriz',
              'alternarAcabamentoContorno', 'alternarCamposPadrao',
              'alternarModoPosicaoCavidade', 'alternarOpcaoAlivio',
@@ -10873,7 +11080,8 @@ ${blocos}
             return '"' + (p.nome || 'Projeto CNC') + '" (' + ativas + ' tarefa(s) ativa(s), ' +
                 n('listaFaceamentos') + ' faceamento(s), ' + n('listaFurosCustom') + ' furo(s), ' +
                 n('listaCavidadesCadastradas') + ' cavidade(s), ' + n('listaLinearCirc') +
-                ' fresagem(ns) linear/circular)';
+                ' fresagem(ns) linear/circular, ' + n('listaOperacoesPeca') +
+                ' operação(ões) de peça/DXF)';
         }
 
         window.salvarProjeto = function () {
