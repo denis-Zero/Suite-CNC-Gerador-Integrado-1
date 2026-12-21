@@ -3237,7 +3237,7 @@ function createInterpreter(){
     if(code===&quot;&quot;) return {type:&quot;instant&quot;, line:lineIdx};
     code = code.replace(/^N\d+\s*/,&quot;&quot;);
     if(code===&quot;&quot; || code===&quot;%&quot; || /^O\d+\b/.test(code)) return {type:&quot;instant&quot;, line:lineIdx};
-    code = code.replace(/#\d+$/, &quot;&quot;); /* ex.: G80#602 da suíte */
+    code = code.replace(/#\d+$/, &quot;&quot;); /* ex.: G80 da suíte */
     code = code.replace(/^\//, &quot;&quot;); /* /M8: bloco opcional da suíte */
 
     var m;
@@ -8452,7 +8452,7 @@ window.__simExtra = {copiar:copiarCodigoSim, abrirFicha:abrirFichaSim, gerarFich
 
             let gcode = `%\(Gerador Integrado G-Code CNC)\n`;
             gcode += `#24=${zeroPeca.replace('G', '')}(PONTO.ZERO)\n`;
-            gcode += `${zeroPeca}G90G21G17G40G49G80#602\n\n`;
+            gcode += `${zeroPeca}G90G21G17G40G49G80\n\n`;
 
             for (let task of ordemTarefas) {
                 if (!task.checked) continue;
